@@ -142,7 +142,7 @@ async function loadBench() {
     tb.append(row(`Exact match (${o?.n ?? v?.n} questions)`, (x) => x?.exact), row("Official MultiHop-RAG metric", (x) => x?.official));
     for (const k of Object.keys(TYPE_LABEL)) tb.append(row(TYPE_LABEL[k], (x) => x?.by_type?.[k]));
     tb.append(row("Cost per question", (x) => x?.cost_per_q, (x) => (x == null ? "—" : "$" + x.toFixed(5)), false));
-    tb.append(row("Median time per question", (x) => x?.p50_latency_s, (x) => (x == null ? "—" : x.toFixed(2) + " s"), false));
+    tb.append(row("Median time per question (same machine)", (x) => x?.p50_latency_s, (x) => (x == null ? "—" : x.toFixed(2) + " s"), false));
     t.append(tb);
     box.replaceChildren(el("div", { class: "table-wrap" }, t));
     benchLoaded = true;

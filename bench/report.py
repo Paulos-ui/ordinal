@@ -22,6 +22,14 @@ def load(system: str, split: str) -> list[dict]:
     return [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines() if x.strip()] if p.exists() else []
 
 
+def timed_p50(system: str) -> str:
+    """Median latency from the timing run (same machine, dev slice, one at a time); scoring runs used several machines."""
+    p = RESULTS / f"{system}_dev{os.environ.get('RUN_TAG', '')}_timing.jsonl"
+    rows = [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines() if x.strip()] if p.exists() else []
+    t = [r["latency_s"] for r in rows if not r["error"]]
+    return f"{statistics.median(t):.2f}" if len(t) >= 100 else "pending"
+
+
 def pct(rows, key):
     return 100 * sum(bool(r[key]) for r in rows) / len(rows) if rows else float("nan")
 
@@ -36,8 +44,9 @@ def main(split: str) -> None:
              "**Exact** = normalized exact match (stricter). **Official** = the MultiHop-RAG repo's "
              "`qa_evaluate.py` rule (any shared token).", "",
              "`vector_rag` = BM25 + dense retrieval. `vector_rag_diverse` = the same, limited to one passage per "
-             "article: a stronger baseline with no graph. Ordinal ranks with the same scores under the same limit, "
-             "so its difference from `vector_rag_diverse` is what the graph adds.", ""]
+             "article: a stronger baseline with no graph. Ordinal uses the same passage scores but searches each claim "
+             "inside the articles the graph links to its outlet and date, with up to two passages per article. Its "
+             "gain credits that whole method, not graph storage alone.", ""]
     if os.environ.get("CORPUS_SUBSET"):
         n_art = len((ROOT / os.environ["CORPUS_SUBSET"]).read_text().split())
         lines += [f"> **Subset run.** Both systems searched the same {n_art} articles (`{os.environ['CORPUS_SUBSET']}`: the "
@@ -53,7 +62,9 @@ def main(split: str) -> None:
         rec = [r["evidence_recall"] for r in rows if r["evidence_recall"] is not None]
         lines.append(f"| {s} | {len(rows)} | {pct(rows, 'exact'):.1f} | {pct(rows, 'official'):.1f} | "
                      f"{100 * statistics.mean(rec):.1f} | {statistics.mean(r['cost_usd'] for r in rows):.5f} | "
-                     f"{statistics.median(r['latency_s'] for r in rows):.2f} | {sum(bool(r['error']) for r in rows)} |")
+                     f"{timed_p50(s)} | {sum(bool(r['error']) for r in rows)} |")
+    lines += ["", "Errored questions count as wrong. Latency comes from a separate run of the dev slice on one machine, one "
+                  "question at a time, because the scoring runs used different machines."]
     lines += ["", "## Exact match by question type", "", "| Type | " + " | ".join(SYSTEMS) + " | Ordinal vs diverse |",
               "|" + "---|" * (len(SYSTEMS) + 2)]
     for t in TYPES:

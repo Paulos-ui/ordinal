@@ -45,3 +45,8 @@ A news and finance intelligence tool: "what happened, in what order, and how are
 - **Answer parsing.** "Yes. Because …" is read as "Yes", for every system.
 - **Caveat.** An outlet and date filter could also be built on document metadata, so this result credits the whole anchored method, not graph storage alone.
 - Dev result at freeze: plain RAG 61.2%, diverse RAG 70.1%, Ordinal 80.3% exact match. No test question had been run.
+
+## 2026-12-15 · Held-out test result
+- 1,650 covered test questions, run once on the frozen method: plain RAG 63.6%, strong RAG 69.6%, Ordinal 78.4% exact match.
+- Seven Ordinal questions failed on an API rate limit (HTTP 429) and never reached the model. They count as wrong in that figure. The runner re-asks errored questions; nothing else is re-asked.
+- The RAG runs were made on a laptop and the Ordinal run on Railway. Accuracy does not depend on the machine, but latency does, so latency is taken only from a separate run of all systems on Railway.

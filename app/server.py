@@ -27,7 +27,7 @@ from common import RESULTS, LLM, answer_prompt, chunk_articles, load_articles, l
 app = FastAPI(title="Ordinal", docs_url=None, redoc_url=None)
 STATE: dict = {}
 RATE: dict[str, deque] = defaultdict(deque)
-RATE_LIMIT, RATE_WINDOW = int(os.environ.get("RATE_LIMIT", "12")), 600  # questions per IP per 10 minutes
+RATE_LIMIT, RATE_WINDOW = int(os.environ.get("RATE_LIMIT", "60")), 600  # per address per 10 minutes; Vercel visitors share its proxy's
 DAILY_LIMIT = int(os.environ.get("DAILY_LIMIT", "1500"))  # paid questions per day across all visitors
 DAY = {"date": "", "n": 0}
 CACHE: dict[str, dict] = {}
@@ -164,6 +164,17 @@ async def examples() -> list[dict]:
     return picked
 
 
+def _timed_p50(system: str) -> float | None:
+    """Median latency from the timing run: same machine, dev slice, one question at a time. The scoring runs used
+    different machines, so their latencies are not comparable."""
+    p = RESULTS / f"{system}_dev{os.environ.get('RUN_TAG', '')}_timing.jsonl"
+    if not p.exists():
+        return None
+    rows = [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines() if x.strip()]
+    t = sorted(r["latency_s"] for r in rows if not r["error"])
+    return t[len(t) // 2] if len(t) >= 100 else None
+
+
 @app.get("/api/report")
 async def report() -> dict:
     out = {}
@@ -181,7 +192,7 @@ async def report() -> dict:
                 "exact": sum(r["exact"] for r in rows) / len(rows),
                 "official": sum(r["official"] for r in rows) / len(rows),
                 "cost_per_q": sum(r["cost_usd"] for r in rows) / len(rows),
-                "p50_latency_s": sorted(r["latency_s"] for r in rows)[len(rows) // 2],
+                "p50_latency_s": _timed_p50(system),
                 "by_type": {t: sum(r["exact"] for r in v) / len(v) for t, v in by.items()},
             }
     # A split is shown only when all three systems have answered the same number of questions.
@@ -201,6 +212,13 @@ async def result_file(name: str) -> FileResponse:
 async def health() -> dict:
     return {"ok": "ordinal" in STATE, "stage": STATE.get("stage"), "compare": "vector" in STATE,
             "articles": len(STATE.get("articles", {}))}
+
+
+@app.get("/api/ready")
+async def ready() -> JSONResponse:
+    """Deploy health check: the previous version keeps serving until the new one has its graph loaded."""
+    ok = "ordinal" in STATE
+    return JSONResponse({"ok": ok}, status_code=200 if ok else 503)
 
 
 STATIC = Path(__file__).parent / "static"

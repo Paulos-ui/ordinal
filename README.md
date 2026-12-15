@@ -10,6 +10,8 @@ Ordinal turns a news corpus into a temporal knowledge graph on [HydraDB](https:/
 
 Every answer shows its graph path and its source passages. It is benchmarked against a fair vector-RAG baseline on [MultiHop-RAG](https://arxiv.org/abs/2401.15391).
 
+**Live:** [ordinal-roan.vercel.app](https://ordinal-roan.vercel.app) (served directly from Railway at [ordinal-production-c44e3ceb.up.railway.app](https://ordinal-production-c44e3ceb.up.railway.app))
+
 Built for *Prove It: the HydraDB Hackathon* (Dec 2026).
 
 ## Who it is for
@@ -29,15 +31,30 @@ Their questions are about *order* and *connection*:
 
 Vector search returns passages that sound similar. It cannot tell which outlet published what on which date, and it cannot tell that a question names an article that does not exist.
 
-## Status and results
+## Results
 
-Work in progress:
+1,650 held-out MultiHop-RAG questions, none used while building. Same articles, passages, model and prompt for every system.
 
-- The graph currently covers **303 of the 609** MultiHop-RAG articles (listed in `data/subset_303.txt`).
-- **No benchmark results are published yet**, so this README makes no claim that Ordinal beats vector RAG.
-- A subset run (`CORPUS_SUBSET=data/subset_303.txt`) gives both systems the same 303 articles and scores only questions whose gold evidence lies inside them, plus null questions. Its report is labelled as a subset.
+| | Plain RAG | Strong RAG | **Ordinal** |
+|---|---|---|---|
+| **Exact match, all 1,650** | 63.6% | 69.6% | **78.4%** |
+| Official metric | 64.2% | 70.1% | **79.0%** |
+| Before/after questions (302) | 37.4% | 44.7% | **60.3%** |
+| Comparison questions (565) | 45.8% | 53.3% | **68.0%** |
+| Who/which questions (498) | 79.3% | 86.1% | **89.6%** |
+| No answer in the corpus (285) | 98.9% | 99.3% | 98.9% |
+| Cost per question | $0.00040 | $0.00041 | $0.00044 |
 
-`make eval` runs the full pipeline and writes `results/REPORT_test.md`.
+Against strong RAG, only Ordinal was right on 212 questions and only RAG was right on 66 (McNemar exact p < 0.001). Seven Ordinal questions hit an API rate limit and count as wrong here.
+
+**This is a subset run.** The graph covers 303 of the 609 articles (listed in `data/subset_303.txt`), all systems searched those same articles, and the scored questions are those whose gold evidence lies inside them, plus questions with no answer. It is not comparable with published full-corpus numbers.
+
+Where it helps and where it doesn't:
+
+- The gain is in questions about order and comparison. On who/which questions the gap is small, and on questions with no answer it is level.
+- `vector_rag_diverse` is the same hybrid RAG limited to one passage per article. That one rule makes RAG much stronger, so it is the baseline that counts.
+
+Full report: [`results/REPORT_test_subset303.md`](results/REPORT_test_subset303.md). Every answer, with tokens, cost and latency: `results/*.jsonl`.
 
 ## How it works
 
@@ -45,7 +62,7 @@ Work in progress:
 (Publisher) <-PUBLISHED_BY {date}- (Article) -MENTIONS-> (Entity) -extracted relation-> (Entity)
 ```
 
-1. **Build:** `bench/build_graph.py` handles each of the 609 articles in two steps.
+1. **Build:** `bench/build_graph.py` handles each article in two steps.
    - SelfGraph's LLM extraction (`insert.text`) writes entities, relations and chunk provenance to HydraDB. Each item is stamped with `event_time` = the article's publication time.
    - Structured facts (`insert.facts`) add the Article → Publisher and Article → Entity layer.
 2. **Anchor:** `bench/ordinal.py` finds the outlets, dates and entities a question names. Entity names are read from HydraDB once and matched in memory.
@@ -64,7 +81,7 @@ Work in progress:
 
 Plain hybrid RAG (`vector_rag`) is reported too. The one-passage-per-article rule made RAG much stronger on the dev slice, so Ordinal is judged against that version.
 
-Development used only a fixed 200-question dev slice (seed 7). Headline numbers will come from the other 2,356 questions. Scores are reported two ways:
+Development used only a fixed dev slice (seed 7; 147 of its 200 questions are covered by the subset). The method was frozen in [`docs/DECISIONS.md`](docs/DECISIONS.md) before any test question was run. Headline numbers come from the other 1,650 covered questions. Scores are reported two ways:
 
 - **Exact match** (strict).
 - **Official metric**: the MultiHop-RAG repository's `qa_evaluate.py` rule, which accepts any shared token.
@@ -75,7 +92,8 @@ Requirements: Linux, macOS or WSL; Docker; [uv](https://docs.astral.sh/uv/); `ma
 
 ```bash
 cp .env.example .env              # set LLM_API_KEY (and LLM_MODEL=claude-haiku-5-5)
-make eval                         # data -> HydraDB -> graph -> both systems -> results/REPORT_test.md
+make eval-303                     # the published run: cached extractions, so only the questions cost money
+make eval                         # all 609 articles: data -> HydraDB -> graph -> all systems -> results/REPORT_test.md
 make dev                          # the dev slice only
 ```
 
@@ -84,7 +102,7 @@ make dev                          # the dev slice only
 1. Downloads the dataset pinned to Hugging Face revision `71ac0d0b…` and verifies its checksums.
 2. Starts HydraDB 0.5.0 from the official image.
 3. Builds the graph (resumable).
-4. Runs both systems. Each step skips work that is already done.
+4. Runs all three systems. Finished questions are skipped, so delete `results/*_test*.jsonl` first for a clean rerun.
 
 Every per-question output, with tokens, cost and latency, is written to `results/*.jsonl`.
 
@@ -112,8 +130,14 @@ See `.env.example`. These are key names only; never commit `.env`.
 - Results are for one model, Claude Haiku 5.5.
 - HydraDB is run as a single local node. The benchmark does not test HydraDB at scale.
 
+## Deployment
+
+- **Railway** runs the `Dockerfile`: HydraDB 0.5.0, the API and the site in one container. The graph is rebuilt from cached extractions on every boot, which takes about 10 minutes and makes no model calls.
+- **Vercel** serves `app/static` and proxies `/api` to Railway (`vercel.json`).
+
 ## Credits and licences
 
+- **This repository:** MIT.
 - **MultiHop-RAG:** Yixuan Tang and Yi Yang (2024), dataset licence ODC-BY.
 - **HydraDB:** Elastic License 2.0. **SelfGraph:** see its repository.
 - **Fonts:** Newsreader and IBM Plex Mono (SIL Open Font License), served by Google Fonts.
