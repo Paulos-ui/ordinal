@@ -3,16 +3,22 @@ PY := uv run python
 SPLIT ?= test
 CONC ?= 8
 
-# The published subset run: `make eval-303` (cached extractions, so only the questions cost money).
-eval-303: export CORPUS_SUBSET = data/subset_303.txt
-eval-303: export RUN_TAG = _subset303
-eval-303: setup data hydradb
+.PHONY: eval eval-303 eval-609 setup data hydradb graph baseline ordinal report dev clean-results
+
+# Reruns every published number from scratch: 1,650 test questions for accuracy and cost, then the dev slice
+# one question at a time for latency. Writes results/*_rerun*.jsonl and results/REPORT_test_rerun.md, so the
+# committed answers are never reused. The graph is loaded from cached extractions (no model calls).
+eval: export CORPUS_SUBSET = data/subset_303.txt
+eval: export RUN_TAG = _rerun
+eval: setup data hydradb
 	$(PY) bench/build_graph.py --cache-only --workers 1
-	$(MAKE) baseline ordinal report SPLIT=test
+	$(MAKE) baseline ordinal SPLIT=test
+	$(MAKE) baseline ordinal SPLIT=dev CONC=1 RUN_TAG=_rerun_timing
+	$(MAKE) report SPLIT=test
 
-.PHONY: eval eval-303 setup data hydradb graph baseline ordinal report dev clean-results
+eval-303: eval
 
-eval: setup data hydradb graph baseline ordinal report  ## full pipeline on the test split
+eval-609: setup data hydradb graph baseline ordinal report  ## all 609 articles, extraction included
 
 setup:
 	uv sync

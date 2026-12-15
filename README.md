@@ -94,9 +94,9 @@ Development used only a fixed dev slice (seed 7; 147 of its 200 questions are co
 Requirements: Linux, macOS or WSL; Docker; [uv](https://docs.astral.sh/uv/); `make`; an Anthropic API key.
 
 ```bash
-cp .env.example .env              # set LLM_API_KEY (and LLM_MODEL=claude-haiku-5-5)
-make eval-303                     # the published run: cached extractions, so only the questions cost money
-make eval                         # all 609 articles: data -> HydraDB -> graph -> all systems -> results/REPORT_test.md
+cp .env.example .env              # set LLM_API_KEY; the model and its prices are filled in
+make eval                         # reruns every number above -> results/REPORT_test_rerun.md
+make eval-609                     # all 609 articles, extraction included -> results/REPORT_test.md
 make dev                          # the dev slice only
 ```
 
@@ -104,8 +104,11 @@ make dev                          # the dev slice only
 
 1. Downloads the dataset pinned to Hugging Face revision `71ac0d0b…` and verifies its checksums.
 2. Starts HydraDB 0.5.0 from the official image.
-3. Builds the graph (resumable).
-4. Runs all three systems. Finished questions are skipped, so delete `results/*_test*.jsonl` first for a clean rerun.
+3. Loads the 303-article graph from the cached extractions, with no model calls.
+4. Runs all three systems on the 1,650 test questions, then on the development questions one at a time for latency.
+5. Writes the report.
+
+It needs one Anthropic API key and costs about $2.30 in model calls. Expect roughly an hour: about 10 minutes to load the graph, and the rest depends on your rate limit. Results go to new `*_rerun*` files, so the committed answers are never reused. If it stops, run it again and it continues. Model answers can vary a little between runs.
 
 Every per-question output, with tokens, cost and latency, is written to `results/*.jsonl`.
 

@@ -1,5 +1,6 @@
 {
   "$schema": "https://railway.com/railway.schema.json",
-  "build": { "builder": "DOCKERFILE", "dockerfilePath": "Dockerfile" },
+  "build": { "builder": "DOCKERFILE", "dockerfilePath": "Dockerfile",
+    "watchPatterns": ["Dockerfile", ".dockerignore", "pyproject.toml", "uv.lock", "app/**", "bench/**", "data/**", "scripts/**", "results/*.jsonl"] },
   "deploy": { "healthcheckPath": "/api/ready", "healthcheckTimeout": 1800, "restartPolicyType": "ALWAYS" }
 }
