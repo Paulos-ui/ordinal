@@ -8,7 +8,7 @@ const el = (tag, attrs = {}, ...kids) => {
   for (const k of kids) if (k != null) n.append(k);
   return n;
 };
-const API = window.ORDINAL_API || ""; // empty when the API serves this page itself
+const API = ""; // same origin: the API serves this page, and the Vercel copy proxies /api to it
 const TYPE_LABEL = { temporal_query: "Temporal", comparison_query: "Comparison", inference_query: "Inference", null_query: "No answer in corpus" };
 
 // ---------- routing ----------

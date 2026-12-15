@@ -5,8 +5,21 @@
   "buildCommand": "",
   "outputDirectory": "app/static",
   "rewrites": [
-    { "source": "/assets/:file", "destination": "/:file" },
-    { "source": "/benchmark", "destination": "/index.html" },
-    { "source": "/about", "destination": "/index.html" }
+    {
+      "source": "/api/:path*",
+      "destination": "https://ordinal-production-c44e3ceb.up.railway.app/api/:path*"
+    },
+    {
+      "source": "/assets/:file",
+      "destination": "/:file"
+    },
+    {
+      "source": "/benchmark",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/about",
+      "destination": "/index.html"
+    }
   ]
 }
