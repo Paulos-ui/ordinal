@@ -1,0 +1,12 @@
+.git
+.venv
+.env
+.env.*
+!.env.example
+**/__pycache__
+data/raw
+data/cache/*
+!data/cache/extractions
+!data/cache/emb_*.npy
+results/tmp
+docs/internal

@@ -14,6 +14,6 @@ RUN bash scripts/get-data.sh \
  && uv run python -c "import sys; sys.path.insert(0,'bench'); from common import CACHE; from fastembed import TextEmbedding; TextEmbedding('BAAI/bge-small-en-v1.5', cache_dir=str(CACHE/'models'))" \
  && mkdir -p /data/hydra && chown -R 10001:10001 /srv /data
 USER 10001
-ENV PORT=8000 EMBED_THREADS=2 HYDRADB_URI=bolt://127.0.0.1:7687
+ENV PORT=8000 EMBED_THREADS=2 CORPUS_SUBSET=data/subset_303.txt RUN_TAG=_subset303 HYDRADB_URI=bolt://127.0.0.1:7687
 ENTRYPOINT []
 CMD ["bash", "scripts/start.sh"]

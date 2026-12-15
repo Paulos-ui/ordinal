@@ -14,6 +14,7 @@ from collections import defaultdict, deque
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -27,7 +28,12 @@ app = FastAPI(title="Ordinal", docs_url=None, redoc_url=None)
 STATE: dict = {}
 RATE: dict[str, deque] = defaultdict(deque)
 RATE_LIMIT, RATE_WINDOW = int(os.environ.get("RATE_LIMIT", "12")), 600  # questions per IP per 10 minutes
+DAILY_LIMIT = int(os.environ.get("DAILY_LIMIT", "1500"))  # paid questions per day across all visitors
+DAY = {"date": "", "n": 0}
 CACHE: dict[str, dict] = {}
+if os.environ.get("ALLOWED_ORIGINS"):
+    app.add_middleware(CORSMiddleware, allow_origins=os.environ["ALLOWED_ORIGINS"].split(","),
+                       allow_methods=["GET", "POST"], allow_headers=["content-type"])
 
 
 class Ask(BaseModel):
@@ -35,22 +41,43 @@ class Ask(BaseModel):
     compare: bool = True
 
 
-@app.on_event("startup")
-async def startup() -> None:
+async def _init() -> None:
+    """Load both systems in the background so the site is up at once; /api/health reports the stage."""
     from baseline import VectorRAG
     from build_graph import open_graph
     from ordinal import Ordinal
 
-    articles = load_articles()
-    chunks = chunk_articles(articles)
-    STATE["articles"] = {a.id: a for a in articles}
-    STATE["chunks"] = {c.id: c for c in chunks}
-    STATE["vector"] = await asyncio.to_thread(VectorRAG, chunks)
-    graph = open_graph()
-    await graph.__aenter__()
-    STATE["graph"] = graph
-    STATE["ordinal"] = Ordinal(graph, articles, chunks)
-    STATE["llm"] = LLM(concurrency=4)
+    try:
+        articles = load_articles()
+        chunks = chunk_articles(articles)
+        STATE["articles"] = {a.id: a for a in articles}
+        STATE["chunks"] = {c.id: c for c in chunks}
+        STATE["llm"] = LLM(concurrency=4)
+        ready = os.environ.get("GRAPH_READY_FILE")  # written by the container once the graph is loaded
+        while ready and not Path(ready).exists():
+            STATE["stage"] = "loading the graph into HydraDB"
+            await asyncio.sleep(3)
+        STATE["stage"] = "reading the entity index from HydraDB"
+        graph = open_graph()
+        await graph.__aenter__()
+        STATE["graph"] = graph
+        ordinal = await asyncio.to_thread(Ordinal, graph, articles, chunks)
+        await ordinal.load_entities()
+        if not ordinal.entities:
+            raise RuntimeError("the graph is empty")
+        STATE["ordinal"] = ordinal
+        STATE["stage"] = "ready"
+        STATE["vector"] = await asyncio.to_thread(VectorRAG, chunks)
+    except Exception as exc:
+        print(f"startup failed at {STATE.get('stage')}: {type(exc).__name__}: {exc}", flush=True)
+        if "ordinal" not in STATE:
+            STATE["stage"] = "failed"
+
+
+@app.on_event("startup")
+async def startup() -> None:
+    STATE["stage"] = "starting"
+    STATE["init"] = asyncio.create_task(_init())
 
 
 @app.on_event("shutdown")
@@ -93,21 +120,32 @@ async def ask(body: Ask, request: Request) -> JSONResponse:
     key = body.question.strip().lower() + f"|{body.compare}"
     if key in CACHE:
         return JSONResponse({**CACHE[key], "cached": True})
-    ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "?").split(",")[0]
+    if "ordinal" not in STATE:
+        raise HTTPException(503, f"Ordinal is still starting ({STATE.get('stage')}). Try again in a few minutes.")
+    compare = body.compare and "vector" in STATE
+    # x-real-ip is set by the host's proxy; a client can put anything at the front of x-forwarded-for.
+    ip = request.headers.get("x-real-ip") or (request.client.host if request.client else "?")
     q = RATE[ip]
     now = time.time()
     while q and now - q[0] > RATE_WINDOW:
         q.popleft()
     if len(q) >= RATE_LIMIT:
         raise HTTPException(429, "Rate limit reached. Try again in a few minutes, or pick an example question.")
+    today = time.strftime("%Y-%m-%d", time.gmtime(now))
+    if DAY["date"] != today:
+        DAY.update(date=today, n=0)
+    if DAY["n"] >= DAILY_LIMIT:
+        raise HTTPException(429, "The demo has reached its daily question limit. Please come back tomorrow.")
+    DAY["n"] += 1
     q.append(now)
     try:
-        jobs = [_run("ordinal", body.question)] + ([_run("vector_rag", body.question)] if body.compare else [])
+        jobs = [_run("ordinal", body.question)] + ([_run("vector_rag", body.question)] if compare else [])
         results = await asyncio.gather(*jobs)
     except Exception as exc:  # surface a clear error instead of a stack trace
         raise HTTPException(502, f"Answering failed: {type(exc).__name__}") from exc
-    payload = {"question": body.question, "ordinal": results[0], "vector_rag": results[1] if body.compare else None}
-    CACHE[key] = payload
+    payload = {"question": body.question, "ordinal": results[0], "vector_rag": results[1] if compare else None}
+    if compare == body.compare and len(CACHE) < 2000:
+        CACHE[key] = payload
     return JSONResponse({**payload, "cached": False})
 
 
@@ -150,7 +188,8 @@ async def report() -> dict:
 
 @app.get("/api/health")
 async def health() -> dict:
-    return {"ok": "ordinal" in STATE}
+    return {"ok": "ordinal" in STATE, "stage": STATE.get("stage"), "compare": "vector" in STATE,
+            "articles": len(STATE.get("articles", {}))}
 
 
 STATIC = Path(__file__).parent / "static"

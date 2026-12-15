@@ -26,7 +26,11 @@ async def main(system: str, split_name: str, limit: int | None, concurrency: int
     out = RESULTS / f"{system}_{split_name}{os.environ.get('RUN_TAG', '')}.jsonl"
     done = set()
     if out.exists():
-        done = {json.loads(line)["id"] for line in out.read_text(encoding="utf-8").splitlines() if line.strip()}
+        rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines() if line.strip()]
+        ok = [r for r in rows if not r["error"]]  # questions that errored are asked again
+        if len(ok) < len(rows):
+            out.write_text("".join(json.dumps(r) + "\n" for r in ok), encoding="utf-8")
+        done = {r["id"] for r in ok}
     todo = [q for q in queries if q.id not in done]
     print(f"{system} on {split_name}: {len(done)} done, {len(todo)} to run", flush=True)
 
@@ -44,6 +48,9 @@ async def main(system: str, split_name: str, limit: int | None, concurrency: int
         graph = open_graph()
         await graph.__aenter__()
         sysobj = Ordinal(graph, articles, chunks)
+        t = time.perf_counter()
+        await sysobj.load_entities()  # one-off index load, like the baseline's embedding index; not per question
+        print(f"entity index: {len(sysobj.entities)} entities in {time.perf_counter() - t:.0f}s", flush=True)
         get_evidence = sysobj.evidence
     else:
         raise SystemExit(f"unknown system {system}")

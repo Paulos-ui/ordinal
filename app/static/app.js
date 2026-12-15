@@ -8,6 +8,7 @@ const el = (tag, attrs = {}, ...kids) => {
   for (const k of kids) if (k != null) n.append(k);
   return n;
 };
+const API = window.ORDINAL_API || ""; // empty when the API serves this page itself
 const TYPE_LABEL = { temporal_query: "Temporal", comparison_query: "Comparison", inference_query: "Inference", null_query: "No answer in corpus" };
 
 // ---------- routing ----------
@@ -32,7 +33,7 @@ window.addEventListener("popstate", route);
 // ---------- ask ----------
 async function loadExamples() {
   try {
-    const xs = await (await fetch("/api/examples")).json();
+    const xs = await (await fetch(API + "/api/examples")).json();
     const list = $("#example-list");
     for (const x of xs) {
       const b = el("button", { class: "chip", type: "button" }, el("small", { text: TYPE_LABEL[x.type] || x.type }), x.question);
@@ -98,7 +99,7 @@ async function ask() {
   status.className = ""; status.textContent = "Walking the graph…";
   $("#go").disabled = true;
   try {
-    const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+    const r = await fetch(API + "/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question, compare: $("#compare").checked }) });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || `Request failed (${r.status})`);
     render(await r.json());
@@ -117,7 +118,7 @@ async function loadBench() {
   const box = $("#bench");
   box.textContent = "Loading results…";
   try {
-    const rep = await (await fetch("/api/report")).json();
+    const rep = await (await fetch(API + "/api/report")).json();
     const split = rep.test ? "test" : rep.dev ? "dev" : null;
     if (!split) { box.textContent = "No benchmark results yet. Run make eval."; return; }
     const s = rep[split], v = s.vector_rag, o = s.ordinal;
@@ -139,5 +140,17 @@ async function loadBench() {
   } catch { box.textContent = "Could not load results."; }
 }
 
+async function watchStartup() {
+  const status = $("#status");
+  try {
+    const h = await (await fetch(API + "/api/health")).json();
+    if (h.ok) { if (status.dataset.boot) { status.textContent = ""; delete status.dataset.boot; } return; }
+    status.dataset.boot = "1";
+    status.textContent = h.stage === "failed" ? "The graph could not be loaded." : `Starting up: ${h.stage}…`;
+  } catch { status.dataset.boot = "1"; status.textContent = "Connecting to the server…"; }
+  setTimeout(watchStartup, 5000);
+}
+
 loadExamples();
 route();
+watchStartup();

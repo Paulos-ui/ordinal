@@ -24,7 +24,7 @@
   <!-- ASK -->
   <section id="view-ask" class="view">
     <form id="ask-form" class="ask" autocomplete="off">
-      <label for="q" class="eyebrow">Ask across 609 news articles · Sep–Dec 2023</label>
+      <label for="q" class="eyebrow">Ask across 303 news articles · Sep–Dec 2023</label>
       <textarea id="q" name="q" rows="2" maxlength="600" required
         placeholder="e.g. Did TechCrunch report on Flexport before or after The Verge covered the FTX trial?"></textarea>
       <div class="ask-row">
@@ -63,9 +63,10 @@
   <!-- BENCHMARK -->
   <section id="view-benchmark" class="view" hidden>
     <h1 class="h1">Does the graph beat vector RAG?</h1>
-    <p class="lede">MultiHop-RAG: 609 news articles and 2,556 questions with gold answers. Both systems use the same
-      chunks, the same six passages of evidence, the same answer prompt and the same model. The 200-question dev slice
-      (seed 7) was the only data used while building; headline numbers are the other 2,356 questions.</p>
+    <p class="lede">Both systems search the same 303 of MultiHop-RAG's 609 news articles, send the same number of passages to
+      the same model, and use the same answer prompt. Scored questions are those whose gold evidence lies entirely in
+      those articles, plus questions with no answer in the corpus. This is a labelled subset, not the full benchmark.
+      A separate dev slice (seed 7) was the only data used while building.</p>
     <div id="bench"></div>
     <p class="fine">Rerun every number with <code>make eval</code>. Per-question outputs are in <code>results/</code> in the repository.</p>
   </section>
@@ -85,7 +86,7 @@
     <pre class="diagram">(Publisher) ←PUBLISHED_BY {date}─ (Article) ─MENTIONS→ (Entity) ─extracted relation→ (Entity)</pre>
     <h2>Answering</h2>
     <ol>
-      <li><strong>Anchor.</strong> Find the outlets, dates and entities the question names.</li>
+      <li><strong>Anchor.</strong> Find the outlets, dates and entities the question names, matched against the entity names stored in HydraDB. A text match on passages covers questions that describe something without naming it.</li>
       <li><strong>Walk.</strong> Publisher → articles on that date, entity → articles that mention it, in HydraDB. Articles reached by several anchors rank first, so the evidence spans the 2–4 documents a multi-hop question needs.</li>
       <li><strong>Order.</strong> Passages go to the model in publication order with their dates, so "before or after" is read off a timeline rather than guessed.</li>
       <li><strong>Check.</strong> If the question names an outlet and date that no article in the graph matches, Ordinal says so. A vector index always returns its nearest neighbours; a graph can show that something is absent.</li>
@@ -94,7 +95,7 @@
     <p>The baseline is hybrid BM25 + dense retrieval (bge-small) fused with reciprocal-rank fusion. It gets the same chunks, which carry the same outlet, date and title header, the same six-passage budget, the same prompt and the same model: Claude Haiku 5.5.</p>
     <h2>Limits</h2>
     <ul>
-      <li>The corpus is the fixed MultiHop-RAG set (news from Sep–Dec 2023). Uploading your own documents is not in this version.</li>
+      <li>The corpus is 303 of the 609 MultiHop-RAG articles (news from Sep–Dec 2023). Uploading your own documents is not in this version.</li>
       <li>Extraction quality bounds the graph; missed entities mean missed anchors.</li>
       <li>Results are for one model. Gains may differ with stronger or weaker models.</li>
     </ul>
