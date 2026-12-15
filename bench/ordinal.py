@@ -4,7 +4,7 @@ The graph has three layers built by build_graph.py:
     (Publisher) <-[:PUBLISHED_BY {date}]- (Article) -[:MENTIONS]-> (Entity) -[extracted relations]-> (Entity)
 
 For a question, Ordinal:
-  1. anchors  - finds the publishers and dates the question names, and the entities SelfGraph seeds from it;
+  1. anchors  - finds the publishers, dates and entities the question names (plus a BM25 passage match as fallback);
   2. walks    - Publisher -> Article (filtered by date) and Entity -> Article over HydraDB, scoring articles by how
                 many independent anchors reach them (multi-hop questions need 2-4 different articles);
   3. orders   - sorts the chosen evidence by publication time so temporal questions see a timeline;
@@ -15,6 +15,7 @@ The final passages are the SAME chunks the baseline uses, capped at the SAME TOP
 
 from __future__ import annotations
 
+import asyncio
 import re
 from collections import defaultdict
 from datetime import date, timedelta
@@ -50,6 +51,11 @@ class Ordinal:
         for c in chunks:
             self.by_article[c.article_id].append(c)
         self.publishers = sorted({a.source for a in articles}, key=len, reverse=True)
+        self.chunks = chunks
+        self.lexical = BM25Okapi([tokenize(c.text) for c in chunks])
+        self.entities: dict[str, int] | None = None  # entity id -> number of articles mentioning it
+        self._entity_lock = asyncio.Lock()
+        self._publisher_names = {" ".join(tokenize(x)) for x in self.publishers}
 
     # ---- anchors ----
     def named_publishers(self, q: str) -> list[str]:
@@ -80,6 +86,34 @@ class Ordinal:
         return await self._incoming(entity_id, "MENTIONS", cap=60)
 
     # ---- retrieval ----
+    async def load_entities(self) -> None:
+        """Read every Article -MENTIONS-> Entity edge from HydraDB once; keep entity ids and mention counts."""
+        async with self._entity_lock:
+            if self.entities is not None:
+                return
+            counts: dict[str, int] = defaultdict(int)
+            for aid in self.articles:
+                cursor = None
+                while True:
+                    page = await self.graph.relations.list(from_entity=f"article:{aid}", type="MENTIONS",
+                                                           cursor=cursor, limit=200)
+                    for r in page.items:
+                        counts[r.to_entity] += 1
+                    cursor = page.next_cursor
+                    if not cursor:
+                        break
+            self.entities = dict(counts)
+
+    def match_entities(self, query: str, k: int = 8) -> list[str]:
+        """Entities whose whole name appears in the question; longer and rarer names first."""
+        q = " " + " ".join(tokenize(query)) + " "
+        hits = []
+        for eid, n in self.entities.items():
+            name = " ".join(tokenize(eid.split(":", 1)[-1]))
+            if len(name) >= 3 and f" {name} " in q and name not in self._publisher_names:
+                hits.append((-len(name.split()), n, eid))
+        return [eid for _, _, eid in sorted(hits)[:k]]
+
     async def evidence(self, query: str) -> tuple[str, dict]:
         pubs = self.named_publishers(query)
         dates = parse_dates(query)
@@ -100,17 +134,29 @@ class Ordinal:
                 score[i] += 3.0 if dates else 1.0
                 paths[i].append(f"Publisher:{p} -PUBLISHED_BY-> Article")
 
-        # 2) Entity -> Article via SelfGraph seeds (BM25 over entity names, resolved in the graph).
-        r = await self.graph.retrieve(query, depth=1, k=8, max_nodes=60, budget_tokens=900)
-        facts = r.context or ""
-        for s in r.seeds[:8]:
-            eid = getattr(s, "entity_id", None) or getattr(s, "id", None)
-            if not eid or eid.startswith(("article:", "publisher:")):
-                continue
+        # 2) Entity -> Article. Names are matched in memory; the walk and the facts come from HydraDB.
+        #    (SelfGraph's retrieve() pages through every entity per question: 51-84 s measured on 303 articles.)
+        await self.load_entities()
+        seeds = self.match_entities(query)
+        fact_lines: list[str] = []
+        for eid in seeds:
             for i in await self.entity_articles(eid):
                 if i in self.articles:
                     score[i] += 1.0
                     paths[i].append(f"{eid} <-MENTIONS- Article")
+        for eid in seeds[:4]:
+            page = await self.graph.relations.list(from_entity=eid, limit=12)
+            for r in page.items:
+                when = f" ({str(r.event_time)[:10]})" if r.event_time else ""
+                fact_lines.append(f"{r.from_entity} -{r.type}-> {r.to_entity}{when}")
+        facts = "\n".join(dict.fromkeys(fact_lines))
+
+        # Lexical fallback: many questions describe an entity without naming it.
+        lex = self.lexical.get_scores(tokenize(query))
+        for j in sorted(range(len(self.chunks)), key=lambda j: -lex[j])[:TOP_K]:
+            i = self.chunks[j].article_id
+            score[i] += 0.5
+            paths[i].append("passage text match (no graph anchor)")
 
         # 3) Pick passages: rank chunks inside candidate articles with BM25, at most 2 per article so the
         #    evidence spans several documents, then order by publication time.
@@ -140,7 +186,7 @@ class Ordinal:
             "chunks": [c.id for c in chosen],
             "articles": list(dict.fromkeys(c.article_id for c in chosen)),
             "anchors": {"publishers": pubs, "dates": [d.isoformat() for d in dates],
-                        "entities": [getattr(s, "entity_id", None) or getattr(s, "id", None) for s in r.seeds[:8]]},
+                        "entities": seeds},
             "paths": {i: paths[i] for i in dict.fromkeys(c.article_id for c in chosen)},
             "notes": notes,
         }

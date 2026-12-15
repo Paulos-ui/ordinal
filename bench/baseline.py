@@ -6,6 +6,7 @@ Same chunks, same TOP_K, same LLM and same answer prompt as Ordinal. Embeddings 
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 
@@ -40,14 +41,23 @@ class VectorRAG:
             except ValueError:
                 if attempt == 3:
                     raise
-        path = CACHE / f"emb_{len(chunks)}.npy"
+        # Key by corpus content, so a subset and the full corpus never share vectors.
+        key = hashlib.sha1("\n".join(c.id for c in chunks).encode()).hexdigest()[:10]
+        path, part = CACHE / f"emb_{key}.npy", CACHE / f"part_emb_{key}.npy"
         if path.exists():
             self.vecs = np.load(path)
         else:
-            # Small batches keep peak memory low (the default batch ran WSL out of memory on a 4 GB VM).
-            self.vecs = np.array(list(self.embedder.embed([c.text for c in chunks], batch_size=16)),
-                                 dtype=np.float32)
-            np.save(path, self.vecs)
+            # Small batches keep memory low; a checkpoint every 256 chunks makes a slow CPU run resumable.
+            done = np.load(part) if part.exists() else np.zeros((0, 384), dtype=np.float32)
+            while len(done) < len(chunks):
+                batch = [c.text for c in chunks[len(done): len(done) + 256]]
+                vecs = np.array(list(self.embedder.embed(batch, batch_size=16)), dtype=np.float32)
+                done = np.concatenate([done, vecs])
+                np.save(part, done)
+                print(f"embedded {len(done)}/{len(chunks)} chunks", flush=True)
+            np.save(path, done)
+            part.unlink(missing_ok=True)
+            self.vecs = done
         self.vecs /= np.linalg.norm(self.vecs, axis=1, keepdims=True)
 
     def dense_scores(self, query: str) -> np.ndarray:
