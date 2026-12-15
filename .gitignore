@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+.hydradb/
+node_modules/
+.next/
+data/raw/
+data/cache/*
+!data/cache/extractions/
+!data/cache/emb_*.npy
+results/tmp/
+.DS_Store
+docs/internal/

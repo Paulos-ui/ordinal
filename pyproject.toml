@@ -1,0 +1,20 @@
+[project]
+name = "ordinal"
+version = "0.1.0"
+description = "Temporal, multi-hop news intelligence on HydraDB + SelfGraph, benchmarked against vector RAG on MultiHop-RAG."
+requires-python = ">=3.11,<3.14"
+dependencies = [
+  "selfgraph[llm]",
+  "neo4j>=5",
+  "rank-bm25",
+  "fastembed",
+  "numpy",
+  "httpx",
+  "fastapi",
+  "uvicorn",
+  "python-dotenv",
+  "anthropic>=2.21.0",
+]
+
+[tool.uv]
+package = false
