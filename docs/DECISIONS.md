@@ -50,3 +50,4 @@ A news and finance intelligence tool: "what happened, in what order, and how are
 - 1,650 covered test questions, run once on the frozen method: plain RAG 63.6%, strong RAG 69.6%, Ordinal 78.4% exact match.
 - Seven Ordinal questions failed on an API rate limit (HTTP 429) and never reached the model. They count as wrong in that figure. The runner re-asks errored questions; nothing else is re-asked.
 - The RAG runs were made on a laptop and the Ordinal run on Railway. Accuracy does not depend on the machine, but latency does, so latency is taken only from a separate run of all systems on Railway.
+- The seven errored questions were then asked again once, with the same code: four right, three wrong. Final exact match 78.7%. No other answer changed.

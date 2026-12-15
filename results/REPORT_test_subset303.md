@@ -12,7 +12,7 @@ Dataset revision `71ac0d0bd1f951d2d6b70311f7d2ae404e1ffa82`. Dev slice: 200 ques
 |---|---|---|---|---|---|---|---|
 | vector_rag | 1650 | 63.6 | 64.2 | 61.1 | 0.00040 | 1.15 | 0 |
 | vector_rag_diverse | 1650 | 69.6 | 70.1 | 76.4 | 0.00041 | 1.38 | 0 |
-| ordinal | 1650 | 78.4 | 79.0 | 76.1 | 0.00044 | 1.60 | 7 |
+| ordinal | 1650 | 78.7 | 79.2 | 76.5 | 0.00044 | 1.60 | 0 |
 
 Errored questions count as wrong. Latency comes from a separate run of the dev slice on one machine, one question at a time, because the scoring runs used different machines.
 
@@ -21,9 +21,9 @@ Errored questions count as wrong. Latency comes from a separate run of the dev s
 | Type | vector_rag | vector_rag_diverse | ordinal | Ordinal vs diverse |
 |---|---|---|---|---|
 | inference_query (n=498) | 79.3 | 86.1 | 89.6 | +3.4 |
-| comparison_query (n=565) | 45.8 | 53.3 | 68.0 | +14.7 |
-| temporal_query (n=302) | 37.4 | 44.7 | 60.3 | +15.6 |
-| null_query (n=285) | 98.9 | 99.3 | 98.9 | -0.4 |
+| comparison_query (n=565) | 45.8 | 53.3 | 68.3 | +15.0 |
+| temporal_query (n=302) | 37.4 | 44.7 | 60.6 | +15.9 |
+| null_query (n=285) | 98.9 | 99.3 | 99.3 | +0.0 |
 
-- Ordinal vs `vector_rag`, paired on 1650 questions: only Ordinal right **299**, only `vector_rag` right **54** (McNemar exact p = 3.04e-42).
-- Ordinal vs `vector_rag_diverse`, paired on 1650 questions: only Ordinal right **212**, only `vector_rag_diverse` right **66** (McNemar exact p = 4.95e-19).
+- Ordinal vs `vector_rag`, paired on 1650 questions: only Ordinal right **299**, only `vector_rag` right **50** (McNemar exact p = 2.38e-44).
+- Ordinal vs `vector_rag_diverse`, paired on 1650 questions: only Ordinal right **213**, only `vector_rag_diverse` right **63** (McNemar exact p = 3.24e-20).

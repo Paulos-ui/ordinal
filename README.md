@@ -39,16 +39,16 @@ Vector search returns passages that sound similar. It cannot tell which outlet p
 
 | | Plain RAG | Strong RAG | **Ordinal** |
 |---|---|---|---|
-| **Exact match, all 1,650** | 63.6% | 69.6% | **78.4%** |
-| Official metric | 64.2% | 70.1% | **79.0%** |
-| Before/after questions (302) | 37.4% | 44.7% | **60.3%** |
-| Comparison questions (565) | 45.8% | 53.3% | **68.0%** |
+| **Exact match, all 1,650** | 63.6% | 69.6% | **78.7%** |
+| Official metric | 64.2% | 70.1% | **79.2%** |
+| Before/after questions (302) | 37.4% | 44.7% | **60.6%** |
+| Comparison questions (565) | 45.8% | 53.3% | **68.3%** |
 | Who/which questions (498) | 79.3% | 86.1% | **89.6%** |
-| No answer in the corpus (285) | 98.9% | 99.3% | 98.9% |
+| No answer in the corpus (285) | 98.9% | 99.3% | 99.3% |
 | Cost per question | $0.00040 | $0.00041 | $0.00044 |
 | Median time per question | 1.15 s | 1.38 s | 1.60 s |
 
-Against strong RAG, only Ordinal was right on 212 questions and only RAG was right on 66 (McNemar exact p < 0.001). Seven Ordinal questions hit an API rate limit and count as wrong here. Time is from a separate run of the 147 development questions, all systems on one Railway machine, one question at a time. Ordinal is slightly slower and costs slightly more.
+Against strong RAG, only Ordinal was right on 213 questions and only RAG was right on 63 (McNemar exact p < 0.001). Seven Ordinal questions hit an API rate limit in the first run and were asked again once; four came back right. Counting them as wrong gives 78.4%. Time is from a separate run of the 147 development questions, all systems on one Railway machine, one question at a time. Ordinal is slightly slower and costs slightly more.
 
 **This is a subset run.** The graph covers 303 of the 609 articles (listed in `data/subset_303.txt`), all systems searched those same articles, and the scored questions are those whose gold evidence lies inside them, plus questions with no answer. It is not comparable with published full-corpus numbers.
 
