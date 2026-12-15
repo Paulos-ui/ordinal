@@ -1,2 +1,2 @@
-// Empty: the API serves this page itself. The static copy on Vercel points this at the API's address.
-window.ORDINAL_API = "";
+// The API serves this page itself, except on the static Vercel copy, which calls the API on Railway.
+window.ORDINAL_API = location.hostname.endsWith(".vercel.app") ? "https://ordinal-production-c44e3ceb.up.railway.app" : "";
