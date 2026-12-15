@@ -167,7 +167,10 @@ def answer_prompt(question: str, evidence: str) -> list[dict]:
 
 def parse_answer(text: str) -> str:
     m = re.search(r"Answer:\s*(.+)", text or "")
-    return (m.group(1) if m else (text or "")).strip().strip("`").strip()
+    out = (m.group(1) if m else (text or "")).strip().strip("`").strip()
+    # "Yes. The Age reported ..." -> "Yes": drop an explanation after a one-word verdict (all systems alike).
+    verdict = re.match(r"(yes|no|before|after)\s*[.,;:]", out, re.I)
+    return verdict.group(1) if verdict else out
 
 
 # ---------- LLM ----------

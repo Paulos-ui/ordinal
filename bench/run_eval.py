@@ -36,18 +36,19 @@ async def main(system: str, split_name: str, limit: int | None, concurrency: int
 
     llm = LLM(concurrency=concurrency)
     graph = None
-    if system == "vector_rag":
+    if system in ("vector_rag", "vector_rag_diverse"):
         from baseline import VectorRAG
-        sysobj = VectorRAG(chunks)
+        sysobj = VectorRAG(chunks, one_per_article=system.endswith("diverse"))
 
         async def get_evidence(q):
             return await asyncio.to_thread(sysobj.evidence, q)
     elif system == "ordinal":
         from build_graph import open_graph
+        from baseline import VectorRAG
         from ordinal import Ordinal
         graph = open_graph()
         await graph.__aenter__()
-        sysobj = Ordinal(graph, articles, chunks)
+        sysobj = Ordinal(graph, articles, chunks, VectorRAG(chunks))
         t = time.perf_counter()
         await sysobj.load_entities()  # one-off index load, like the baseline's embedding index; not per question
         print(f"entity index: {len(sysobj.entities)} entities in {time.perf_counter() - t:.0f}s", flush=True)

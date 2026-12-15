@@ -4,7 +4,7 @@ The graph has three layers built by build_graph.py:
     (Publisher) <-[:PUBLISHED_BY {date}]- (Article) -[:MENTIONS]-> (Entity) -[extracted relations]-> (Entity)
 
 For a question, Ordinal:
-  1. anchors  - finds the publishers, dates and entities the question names (plus a BM25 passage match as fallback);
+  1. anchors  - finds the publishers, dates and entities the question names (hybrid passage ranking covers the rest);
   2. walks    - Publisher -> Article (filtered by date) and Entity -> Article over HydraDB, scoring articles by how
                 many independent anchors reach them (multi-hop questions need 2-4 different articles);
   3. orders   - sorts the chosen evidence by publication time so temporal questions see a timeline;
@@ -20,15 +20,24 @@ import re
 from collections import defaultdict
 from datetime import date, timedelta
 
+import numpy as np
+
 from baseline import tokenize
 from build_graph import publisher_id
 from common import TOP_K, Article, Chunk
-from rank_bm25 import BM25Okapi
+
+# Chosen on the dev slice by how many gold facts reach the passages, then frozen.
+CLAIM_SLOTS = 2
+PER_ARTICLE = 2
+ENTITY_BOOST = 0.15
+GENERIC_TYPES = {"thing", "concept", "document"}
 
 MONTHS = {m: i for i, m in enumerate(
     ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
      "november", "december"], start=1)}
 DATE_RE = re.compile(r"\b(" + "|".join(MONTHS) + r")\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})", re.I)
+
+CLAIM_RE = re.compile(r"(?<=[,;?])\s+|\s+(?=(?:while|whereas|and|but|after|before|compared to|than)\b)")
 
 
 def parse_dates(q: str) -> list[date]:
@@ -44,15 +53,12 @@ def parse_dates(q: str) -> list[date]:
 class Ordinal:
     name = "ordinal"
 
-    def __init__(self, graph, articles: list[Article], chunks: list[Chunk]):
+    def __init__(self, graph, articles: list[Article], chunks: list[Chunk], base):
         self.graph = graph
         self.articles = {a.id: a for a in articles}
-        self.by_article: dict[str, list[Chunk]] = defaultdict(list)
-        for c in chunks:
-            self.by_article[c.article_id].append(c)
         self.publishers = sorted({a.source for a in articles}, key=len, reverse=True)
         self.chunks = chunks
-        self.lexical = BM25Okapi([tokenize(c.text) for c in chunks])
+        self.base = base  # VectorRAG: its fused BM25 + dense scores rank the passages
         self.entities: dict[str, int] | None = None  # entity id -> number of articles mentioning it
         self._entity_lock = asyncio.Lock()
         self._publisher_names = {" ".join(tokenize(x)) for x in self.publishers}
@@ -109,40 +115,62 @@ class Ordinal:
         q = " " + " ".join(tokenize(query)) + " "
         hits = []
         for eid, n in self.entities.items():
-            name = " ".join(tokenize(eid.split(":", 1)[-1]))
+            kind, _, raw = eid.partition(":")
+            if kind in GENERIC_TYPES and "-" not in raw:  # single common words such as thing:trial
+                continue
+            name = " ".join(tokenize(raw))
             if len(name) >= 3 and f" {name} " in q and name not in self._publisher_names:
                 hits.append((-len(name.split()), n, eid))
         return [eid for _, _, eid in sorted(hits)[:k]]
 
+    def split_claims(self, query: str) -> list[tuple[str, str]]:
+        """[(outlet, claim)]: a claim starts at the fragment naming an outlet and runs until the next one."""
+        out: list[list[str]] = []
+        lead = ""
+        for part in CLAIM_RE.split(query):
+            found = self.named_publishers(part)
+            if found:
+                out += [[p, f"{lead} {part}".strip()] for p in found]
+                lead = ""
+            elif out:
+                out[-1][1] += " " + part
+            else:
+                lead += " " + part
+        return [(p, text) for p, text in out]
+
     async def evidence(self, query: str) -> tuple[str, dict]:
         pubs = self.named_publishers(query)
         dates = parse_dates(query)
-        score: dict[str, float] = defaultdict(float)
         paths: dict[str, list[str]] = defaultdict(list)
         notes: list[str] = []
 
-        # 1) Publisher -> Article, filtered by the dates the question names (+-1 day for timezone slips).
-        for p in pubs:
+        # 1) Each claim names an outlet: walk Publisher -> Article and keep the articles on the claim's dates
+        #    (+-1 day for timezone slips).
+        claims: list[tuple[str, set[str]]] = []
+        for p, text in self.split_claims(query):
             ids = [i for i in await self.publisher_articles(p) if i in self.articles]
-            if dates:
-                window = {d + timedelta(days=k) for d in dates for k in (-1, 0, 1)}
-                dated = [i for i in ids if date.fromisoformat(self.articles[i].date) in window]
-                if not dated:
-                    notes.append(f"No {p} article dated {', '.join(d.isoformat() for d in dates)} exists in the graph.")
-                ids = dated or ids
-            for i in ids:
-                score[i] += 3.0 if dates else 1.0
-                paths[i].append(f"Publisher:{p} -PUBLISHED_BY-> Article")
+            days = parse_dates(text) or dates
+            window = {d + timedelta(days=k) for d in days for k in (-1, 0, 1)}
+            dated = [i for i in ids if date.fromisoformat(self.articles[i].date) in window]
+            if days and not dated:
+                notes.append(f"No {p} article dated {', '.join(d.isoformat() for d in days)} exists in the graph.")
+            claims.append((text, set(dated or ids)))
+            for i in claims[-1][1]:
+                step = f"Publisher:{p} -PUBLISHED_BY-> Article"
+                if step not in paths[i]:
+                    paths[i].append(step)
+        notes = list(dict.fromkeys(notes))
 
         # 2) Entity -> Article. Names are matched in memory; the walk and the facts come from HydraDB.
         #    (SelfGraph's retrieve() pages through every entity per question: 51-84 s measured on 303 articles.)
         await self.load_entities()
         seeds = self.match_entities(query)
+        hits: dict[str, int] = defaultdict(int)
         fact_lines: list[str] = []
         for eid in seeds:
             for i in await self.entity_articles(eid):
                 if i in self.articles:
-                    score[i] += 1.0
+                    hits[i] += 1
                     paths[i].append(f"{eid} <-MENTIONS- Article")
         for eid in seeds[:4]:
             page = await self.graph.relations.list(from_entity=eid, limit=12)
@@ -151,29 +179,36 @@ class Ordinal:
                 fact_lines.append(f"{r.from_entity} -{r.type}-> {r.to_entity}{when}")
         facts = "\n".join(dict.fromkeys(fact_lines))
 
-        # Lexical fallback: many questions describe an entity without naming it.
-        lex = self.lexical.get_scores(tokenize(query))
-        for j in sorted(range(len(self.chunks)), key=lambda j: -lex[j])[:TOP_K]:
-            i = self.chunks[j].article_id
-            score[i] += 0.5
-            paths[i].append("passage text match (no graph anchor)")
+        # 3) Pick passages. Scores are the baseline's own BM25 + dense fusion; the graph decides where to look:
+        #    each claim is searched inside its own outlet's dated articles (CLAIM_SLOTS passages each), and articles
+        #    reached by the question's entities get a boost. The rest of the budget goes to the best passages overall.
+        def rank_all() -> list[np.ndarray]:
+            boost = np.array([1 + ENTITY_BOOST * min(hits[c.article_id], 3) for c in self.chunks])
+            whole = self.base.fused_scores(query, None) * boost
+            return [whole] + [self.base.fused_scores(text, None) + whole for text, _ in claims]
 
-        # 3) Pick passages: rank chunks inside candidate articles with BM25, at most 2 per article so the
-        #    evidence spans several documents, then order by publication time.
-        cand = sorted(score, key=lambda i: -score[i])[:12]
-        pool = [c for i in cand for c in self.by_article[i]]
+        whole, *per_claim = await asyncio.to_thread(rank_all)
         chosen: list[Chunk] = []
-        if pool:
-            bm = BM25Okapi([tokenize(c.text) for c in pool]).get_scores(tokenize(query))
-            ranked = sorted(range(len(pool)), key=lambda j: -(bm[j] + 2.0 * score[pool[j].article_id]))
-            per: dict[str, int] = defaultdict(int)
-            for j in ranked:
-                c = pool[j]
-                if per[c.article_id] < 2:
-                    chosen.append(c)
-                    per[c.article_id] += 1
-                if len(chosen) == TOP_K:
-                    break
+        used: dict[str, int] = defaultdict(int)
+
+        def take(scores: np.ndarray, allowed: set[str] | None, n: int) -> None:
+            for j in np.argsort(-scores):
+                c = self.chunks[j]
+                if n <= 0 or len(chosen) >= TOP_K:
+                    return
+                if c in chosen or used[c.article_id] >= PER_ARTICLE or (allowed is not None and c.article_id not in allowed):
+                    continue
+                chosen.append(c)
+                used[c.article_id] += 1
+                n -= 1
+
+        for _ in range(CLAIM_SLOTS):
+            for (_, ids), scores in zip(claims, per_claim):
+                take(scores, ids, 1)
+        take(whole, None, TOP_K)
+        for i in {c.article_id for c in chosen}:
+            if not paths[i]:
+                paths[i].append("passage text match (no graph anchor)")
         chosen.sort(key=lambda c: self.articles[c.article_id].published_at)
 
         blocks = [f"({n + 1}) {c.text}" for n, c in enumerate(chosen)]

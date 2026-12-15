@@ -36,3 +36,12 @@ A news and finance intelligence tool: "what happened, in what order, and how are
 - HydraDB's local-disk store could not be reopened after the WSL crash (`PutMode::Update not yet implemented by LocalFileSystem`); the old store was moved aside and the graph rebuilt on a fresh one.
 - 03:10: WSL ran out of memory (the baseline's embedding job peaked at 2.7 GB on a 3.8 GB VM). HydraDB stalled, lost its writer lease ("cell cell-0 is not owned by this node") and could not take it back on the same local-disk store. The graph was rebuilt on a fresh store from cached extractions. Rules since then: no other heavy job in WSL during a build; embeddings use batch 16 and 2 threads.
 - Deployment risk: HydraDB 0.5.0's local-file store cannot reopen after an unclean stop. A hosted instance needs either an S3-compatible object store or a rebuild step on boot (fast with cached extractions).
+
+## 2026-12-15 · Retrieval method, frozen before the test run
+- **Stronger baseline.** Limiting plain hybrid RAG to one passage per article raised its dev evidence recall from 59% to 77% with no graph. That variant (`vector_rag_diverse`) is the baseline that matters; plain RAG is reported for reference.
+- **Entity lookup.** SelfGraph's `retrieve()` pages through every entity per question (51–84 s on 303 articles). Entity names are now read from HydraDB once and matched in memory; the walks stay in HydraDB (<1 s).
+- **Claim-level search.** Questions join claims that each name an outlet. Ordinal searches each claim inside that outlet's dated articles, reached through `PUBLISHED_BY` edges. Passage scores are the baseline's own.
+- **Parameters** were picked on the 147 covered dev questions by the share of gold facts reaching the passages: `CLAIM_SLOTS=2`, `PER_ARTICLE=2`, `ENTITY_BOOST=0.15`. A mid-plateau setting was used, not the single best one.
+- **Answer parsing.** "Yes. Because …" is read as "Yes", for every system.
+- **Caveat.** An outlet and date filter could also be built on document metadata, so this result credits the whole anchored method, not graph storage alone.
+- Dev result at freeze: plain RAG 61.2%, diverse RAG 70.1%, Ordinal 80.3% exact match. No test question had been run.

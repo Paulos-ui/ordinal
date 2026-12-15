@@ -61,13 +61,14 @@ async def _init() -> None:
         graph = open_graph()
         await graph.__aenter__()
         STATE["graph"] = graph
-        ordinal = await asyncio.to_thread(Ordinal, graph, articles, chunks)
+        vector = await asyncio.to_thread(VectorRAG, chunks, True)
+        ordinal = Ordinal(graph, articles, chunks, vector)
         await ordinal.load_entities()
         if not ordinal.entities:
             raise RuntimeError("the graph is empty")
+        STATE["vector"] = vector
         STATE["ordinal"] = ordinal
         STATE["stage"] = "ready"
-        STATE["vector"] = await asyncio.to_thread(VectorRAG, chunks)
     except Exception as exc:
         print(f"startup failed at {STATE.get('stage')}: {type(exc).__name__}: {exc}", flush=True)
         if "ordinal" not in STATE:
@@ -167,7 +168,7 @@ async def examples() -> list[dict]:
 async def report() -> dict:
     out = {}
     for split_name in ("test", "dev"):
-        for system in ("vector_rag", "ordinal"):
+        for system in ("vector_rag", "vector_rag_diverse", "ordinal"):
             p = RESULTS / f"{system}_{split_name}{os.environ.get('RUN_TAG', '')}.jsonl"
             if not p.exists():
                 continue

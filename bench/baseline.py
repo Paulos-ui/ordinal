@@ -27,7 +27,9 @@ def tokenize(s: str) -> list[str]:
 class VectorRAG:
     name = "vector_rag"
 
-    def __init__(self, chunks: list[Chunk]):
+    def __init__(self, chunks: list[Chunk], one_per_article: bool = False):
+        # one_per_article is the stronger baseline: six passages from six different articles, no graph.
+        self.one_per_article = one_per_article
         from fastembed import TextEmbedding
 
         self.chunks = chunks
@@ -64,16 +66,25 @@ class VectorRAG:
         q = np.array(list(self.embedder.query_embed([query]))[0], dtype=np.float32)
         return self.vecs @ (q / np.linalg.norm(q))
 
-    def retrieve(self, query: str, k: int = TOP_K) -> list[Chunk]:
-        bm = np.asarray(self.bm25.get_scores(tokenize(query)))
-        de = self.dense_scores(query)
+    def fused_scores(self, query: str, depth: int | None = 200) -> np.ndarray:
+        """Reciprocal-rank fusion of BM25 and dense rankings (Ordinal ranks passages with the same scores)."""
         fused = np.zeros(len(self.chunks))
-        for scores in (bm, de):
-            order = np.argsort(-scores)[:200]
-            for rank, idx in enumerate(order):
-                fused[idx] += 1.0 / (RRF_K + rank + 1)
-        top = np.argsort(-fused)[:k]
-        return [self.chunks[i] for i in top]
+        for scores in (np.asarray(self.bm25.get_scores(tokenize(query))), self.dense_scores(query)):
+            order = np.argsort(-scores)[:depth]
+            fused[order] += 1.0 / (RRF_K + np.arange(len(order)) + 1)
+        return fused
+
+    def retrieve(self, query: str, k: int = TOP_K) -> list[Chunk]:
+        out, seen = [], set()
+        for i in np.argsort(-self.fused_scores(query)):
+            c = self.chunks[i]
+            if self.one_per_article and c.article_id in seen:
+                continue
+            out.append(c)
+            seen.add(c.article_id)
+            if len(out) == k:
+                break
+        return out
 
     def evidence(self, query: str) -> tuple[str, dict]:
         hits = self.retrieve(query)
