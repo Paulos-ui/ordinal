@@ -1,3 +1,5 @@
+<img src="app/static/logo.svg" width="72" alt="Ordinal logo">
+
 # Ordinal
 
 **Answers from the news that show which article said what, and when.**
@@ -44,8 +46,9 @@ Vector search returns passages that sound similar. It cannot tell which outlet p
 | Who/which questions (498) | 79.3% | 86.1% | **89.6%** |
 | No answer in the corpus (285) | 98.9% | 99.3% | 98.9% |
 | Cost per question | $0.00040 | $0.00041 | $0.00044 |
+| Median time per question | 1.15 s | 1.38 s | 1.60 s |
 
-Against strong RAG, only Ordinal was right on 212 questions and only RAG was right on 66 (McNemar exact p < 0.001). Seven Ordinal questions hit an API rate limit and count as wrong here.
+Against strong RAG, only Ordinal was right on 212 questions and only RAG was right on 66 (McNemar exact p < 0.001). Seven Ordinal questions hit an API rate limit and count as wrong here. Time is from a separate run of the 147 development questions, all systems on one Railway machine, one question at a time. Ordinal is slightly slower and costs slightly more.
 
 **This is a subset run.** The graph covers 303 of the 609 articles (listed in `data/subset_303.txt`), all systems searched those same articles, and the scored questions are those whose gold evidence lies inside them, plus questions with no answer. It is not comparable with published full-corpus numbers.
 
@@ -114,9 +117,9 @@ uv run uvicorn app.server:app --port 8000
 
 The app has three pages:
 
-- **Ask:** an answer, the anchors, and a timeline of the cited passages with their graph paths, next to vector RAG's answer.
-- **Benchmark:** the results from `results/`.
-- **About:** the method and its limits.
+- **Ask:** an answer and its sources ranked 1st, 2nd, 3rd by publication date, next to vector RAG's answer. Every article in the corpus is a dot on its publication day; the ones used light up.
+- **Benchmark:** the results from `results/` (`node scripts/site_data.mjs` refreshes the page's data).
+- **How it works:** the method and its limits.
 
 ## Environment variables
 
@@ -140,4 +143,4 @@ See `.env.example`. These are key names only; never commit `.env`.
 - **This repository:** MIT.
 - **MultiHop-RAG:** Yixuan Tang and Yi Yang (2024), dataset licence ODC-BY.
 - **HydraDB:** Elastic License 2.0. **SelfGraph:** see its repository.
-- **Fonts:** Newsreader and IBM Plex Mono (SIL Open Font License), served by Google Fonts.
+- **Font:** Schibsted Grotesk (SIL Open Font License), served by Google Fonts.

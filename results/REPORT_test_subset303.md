@@ -10,9 +10,9 @@ Dataset revision `71ac0d0bd1f951d2d6b70311f7d2ae404e1ffa82`. Dev slice: 200 ques
 
 | System | n | Exact % | Official % | Evidence recall % | $/question | p50 latency s | errors |
 |---|---|---|---|---|---|---|---|
-| vector_rag | 1650 | 63.6 | 64.2 | 61.1 | 0.00040 | pending | 0 |
-| vector_rag_diverse | 1650 | 69.6 | 70.1 | 76.4 | 0.00041 | pending | 0 |
-| ordinal | 1650 | 78.4 | 79.0 | 76.1 | 0.00044 | pending | 7 |
+| vector_rag | 1650 | 63.6 | 64.2 | 61.1 | 0.00040 | 1.15 | 0 |
+| vector_rag_diverse | 1650 | 69.6 | 70.1 | 76.4 | 0.00041 | 1.38 | 0 |
+| ordinal | 1650 | 78.4 | 79.0 | 76.1 | 0.00044 | 1.60 | 7 |
 
 Errored questions count as wrong. Latency comes from a separate run of the dev slice on one machine, one question at a time, because the scoring runs used different machines.
 

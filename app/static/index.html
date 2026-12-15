@@ -3,115 +3,135 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ordinal: news answers that show their path</title>
-<meta name="description" content="Ask across hundreds of news articles. Ordinal answers from a temporal knowledge graph on HydraDB and shows the path and sources behind every answer.">
+<title>Ordinal: who reported it, and in what order</title>
+<meta name="description" content="Ask across 303 news articles. Ordinal follows outlets, dates and names through a HydraDB graph and answers with its sources in publication order.">
+<meta name="theme-color" content="#0c3b2e">
+<link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,600;6..72,700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/style.css">
 </head>
 <body>
-<header class="mast">
-  <a class="wordmark" href="/" data-nav="ask">Ordinal<span class="dot" aria-hidden="true">.</span></a>
-  <p class="dek">Answers from the news that show which article said what, and when.</p>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="/" data-nav="ask" aria-label="Ordinal home">
+    <svg viewBox="0 0 40 52" aria-hidden="true"><ellipse cx="20" cy="18" rx="14" ry="15" fill="none" stroke="currentColor" stroke-width="7.5"/><rect x="2" y="42" width="36" height="7.5" rx="1.5" class="brand-bar"/></svg>
+    <span>Ordinal</span>
+  </a>
   <nav aria-label="Main">
     <a href="/" data-nav="ask">Ask</a>
     <a href="/benchmark" data-nav="benchmark">Benchmark</a>
-    <a href="/about" data-nav="about">About</a>
+    <a href="/about" data-nav="about">How it works</a>
+    <a href="https://github.com/Paulos-ui/ordinal" target="_blank" rel="noopener">GitHub</a>
   </nav>
 </header>
 
-<main>
+<main id="main">
   <!-- ASK -->
-  <section id="view-ask" class="view">
-    <form id="ask-form" class="ask" autocomplete="off">
-      <label for="q" class="eyebrow">Ask across 303 news articles · Sep–Dec 2023</label>
-      <textarea id="q" name="q" rows="2" maxlength="600" required
-        placeholder="e.g. Did TechCrunch report on Flexport before or after The Verge covered the FTX trial?"></textarea>
-      <div class="ask-row">
-        <label class="toggle"><input type="checkbox" id="compare" checked> Compare with vector RAG</label>
-        <button type="submit" id="go">Trace the answer</button>
+  <section id="view-ask">
+    <div class="band">
+      <div class="wrap hero">
+        <div>
+          <h1>Who reported it, and in what order?</h1>
+          <p class="sub">Ask a question that spans several news articles. Ordinal follows the outlets, dates and names through a graph, then answers with its sources in the order they were published.</p>
+        </div>
+        <form id="ask-form" autocomplete="off">
+          <label for="q">Your question</label>
+          <textarea id="q" name="q" rows="4" maxlength="600" required
+            placeholder="Did TechCrunch report on the FTX trial before The Verge did?"></textarea>
+          <div class="ask-row">
+            <label class="toggle"><input type="checkbox" id="compare" checked> Compare with vector RAG</label>
+            <button type="submit" id="go">Ask Ordinal</button>
+          </div>
+        </form>
       </div>
-    </form>
-    <div class="examples" aria-label="Example questions">
-      <span class="eyebrow">Try one from the benchmark's development set</span>
-      <div id="example-list"></div>
+      <div class="wrap">
+        <figure class="strip" id="strip">
+          <figcaption><span id="strip-title">All 303 articles, one dot each, on the day they were published</span>
+            <span id="strip-key" hidden><i class="k-ord"></i>Used by Ordinal<span id="k-rag"><i class="k-rag"></i>Used by vector RAG</span></span></figcaption>
+          <div id="plot"></div>
+          <div id="tip" hidden></div>
+        </figure>
+        <div id="status" role="status" aria-live="polite"></div>
+      </div>
     </div>
 
-    <div id="status" role="status" aria-live="polite"></div>
-
-    <article id="result" hidden>
-      <div class="answer-grid">
-        <div class="answer-main">
-          <p class="eyebrow">Ordinal answers</p>
-          <p id="answer" class="answer"></p>
-          <p id="meta" class="meta"></p>
-          <p id="notes" class="note" hidden></p>
-          <div id="anchors" class="anchors"></div>
+    <div class="wrap">
+      <article id="result" hidden>
+        <div class="answers" id="answers">
+          <div class="mine">
+            <h2>Ordinal</h2>
+            <p id="answer" class="answer"></p>
+            <p id="notes" class="note" hidden></p>
+            <p id="anchors" class="found"></p>
+            <p id="meta" class="meta"></p>
+          </div>
+          <div id="rival" class="rival" hidden>
+            <h2>Strong vector RAG</h2>
+            <p id="rival-answer" class="answer"></p>
+            <p class="found">Same articles, model and number of passages, without the graph.</p>
+            <p id="rival-meta" class="meta"></p>
+            <details><summary>See the articles it read</summary><ul id="rival-sources"></ul></details>
+          </div>
         </div>
-        <aside id="rival" class="rival" hidden>
-          <p class="eyebrow">Strong vector RAG: same model, same number of passages</p>
-          <p id="rival-answer" class="answer small"></p>
-          <p id="rival-meta" class="meta"></p>
-          <ol id="rival-sources" class="rival-sources"></ol>
-        </aside>
-      </div>
-      <h2 class="section-title">The trail, in publication order</h2>
-      <ol id="timeline" class="timeline"></ol>
-    </article>
+        <h2 class="order-title">What Ordinal read, in order of publication</h2>
+        <ol id="timeline"></ol>
+      </article>
+
+      <section class="examples" aria-labelledby="ex-title">
+        <h2 id="ex-title">Try a question</h2>
+        <div id="example-list"></div>
+      </section>
+    </div>
   </section>
 
   <!-- BENCHMARK -->
-  <section id="view-benchmark" class="view" hidden>
-    <h1 class="h1">Does the graph beat vector RAG?</h1>
-    <p class="lede">Both systems search the same 303 of MultiHop-RAG's 609 news articles, send the same number of passages to
-      the same model, and use the same answer prompt. Scored questions are those whose gold evidence lies entirely in
-      those articles, plus questions with no answer in the corpus. This is a labelled subset, not the full benchmark.
-      Strong RAG is plain hybrid RAG limited to one passage per article, which makes it much better.
-      A separate dev slice (seed 7) was the only data used while building.</p>
-    <div id="bench"></div>
-    <p class="fine">Time per question comes from a separate run of the development questions, all systems on one machine.
-      Rerun every number with <code>make eval-303</code>. Per-question outputs are in <code>results/</code> in the repository.</p>
+  <section id="view-benchmark" hidden>
+    <div class="band"><div class="wrap page-top">
+      <h1 id="bench-h">Does the graph beat vector RAG?</h1>
+      <p class="sub" id="bench-sub">Loading results…</p>
+      <div id="bench-chart"></div>
+    </div></div>
+    <div class="wrap">
+      <div id="bench"></div>
+      <div class="cols">
+        <div><h2>What was compared</h2>
+          <p>All three systems search the same 303 news articles, send six passages to the same model and use the same prompt. Strong RAG is hybrid keyword and vector search limited to one passage per article, which makes it much better than plain RAG. It is the opponent that counts.</p></div>
+        <div><h2>What this is not</h2>
+          <p>This is a labelled subset: 303 of MultiHop-RAG's 609 articles. Questions are scored when all their evidence is in those articles, plus questions that have no answer. It can't be compared with published full-benchmark scores.</p></div>
+        <div><h2>Check it yourself</h2>
+          <p>Run <code>make eval-303</code> to repeat it. Every answer, with its tokens, cost and time, is in <a href="https://github.com/Paulos-ui/ordinal/tree/main/results">the results folder</a>. Time is from a separate run of the development questions, all systems on one machine.</p></div>
+      </div>
+    </div>
   </section>
 
   <!-- ABOUT -->
-  <section id="view-about" class="view prose" hidden>
-    <h1 class="h1">How Ordinal works</h1>
-    <h2>The problem</h2>
-    <p>Analysts, newsroom researchers and compliance teams ask questions that span articles: <em>did the TechCrunch
-      piece come before the Verge one; which company did both outlets say was suing; did the story change?</em> Vector
-      search returns passages that sound similar. It does not know which outlet published what, on which date, or
-      that a question names an article that does not exist.</p>
-    <h2>The graph</h2>
-    <p>SelfGraph reads every article and writes entities and relationships into HydraDB, each stamped with the
-      article's publication time and linked to the passage it came from. Ordinal adds the document layer the questions
-      are phrased in:</p>
-    <pre class="diagram">(Publisher) ←PUBLISHED_BY {date}─ (Article) ─MENTIONS→ (Entity) ─extracted relation→ (Entity)</pre>
-    <h2>Answering</h2>
-    <ol>
-      <li><strong>Anchor.</strong> Find the outlets, dates and entities the question names, matched against the entity names stored in HydraDB. A text match on passages covers questions that describe something without naming it.</li>
-      <li><strong>Walk.</strong> Split the question into claims, one per outlet. For each, follow publisher → articles on that date in HydraDB and search only inside those articles. Articles that mention the question's entities rank higher.</li>
-      <li><strong>Order.</strong> Passages go to the model in publication order with their dates, so "before or after" is read off a timeline rather than guessed.</li>
-      <li><strong>Check.</strong> If the question names an outlet and date that no article in the graph matches, Ordinal says so. A vector index always returns its nearest neighbours; a graph can show that something is absent.</li>
-    </ol>
-    <h2>Fair comparison</h2>
-    <p>The baseline is hybrid BM25 + dense retrieval (bge-small) fused with reciprocal-rank fusion, limited to one passage per article. It gets the same chunks, with the same outlet, date and title header, the same six-passage budget, the same prompt and the same model: Claude Haiku 5.5. Ordinal uses the baseline's own passage scores; what differs is where it looks.</p>
-    <h2>Limits</h2>
-    <ul>
-      <li>The corpus is 303 of the 609 MultiHop-RAG articles (news from Sep–Dec 2023). Uploading your own documents is not in this version.</li>
-      <li>Extraction quality bounds the graph; missed entities mean missed anchors.</li>
-      <li>An outlet and date filter could also be built on document metadata. The result credits the whole method, not graph storage alone.</li>
-      <li>Results are for one model. Gains may differ with stronger or weaker models.</li>
-    </ul>
-    <h2>Sources and credits</h2>
-    <ul>
-      <li>MultiHop-RAG, Tang &amp; Yang 2024 (arXiv 2401.15391), dataset licence ODC-BY.</li>
-      <li>HydraDB (github.com/hydra-db/hydradb) and SelfGraph (github.com/hydra-db/selfgraph).</li>
-    </ul>
+  <section id="view-about" hidden>
+    <div class="band"><div class="wrap page-top">
+      <h1>Similar is not the same as first</h1>
+      <p class="sub">Vector search finds passages that sound alike. It doesn't know which outlet published what, on which day, or that the article you named doesn't exist. Ordinal keeps those facts in a graph and looks there first.</p>
+    </div></div>
+    <div class="wrap">
+      <ol class="steps">
+        <li><h2>Find what the question names</h2><p>Outlets, dates, people and companies are matched against the names stored in HydraDB.</p></li>
+        <li><h2>Walk to the right articles</h2><p>The question is split into claims, one per outlet. Each claim goes from the outlet to its articles on that date, and only those articles are searched. Articles that mention the named people or companies rank higher.</p></li>
+        <li><h2>Put them in order</h2><p>The passages go to the model in publication order with their dates, so "before or after" is read, not guessed.</p></li>
+        <li><h2>Check for gaps</h2><p>If no article matches the outlet and date in the question, Ordinal says so. A vector index always returns its nearest match, even when the right one isn't there.</p></li>
+      </ol>
+      <div class="graph" role="img" aria-label="Graph: an article is published by an outlet on a date, mentions names, and names are linked by relations taken from the text.">
+        <span class="node">Outlet</span><span class="edge">published, on a date</span><span class="node on">Article</span><span class="edge">mentions</span><span class="node">Name</span><span class="edge">relation from the text</span><span class="node">Name</span>
+      </div>
+      <p class="after-graph">SelfGraph reads every article and writes the names and relations into HydraDB, each stamped with the publication time and linked to its passage.</p>
+      <div class="cols">
+        <div><h2>Who it's for</h2><p>Analysts, newsroom researchers and compliance teams: people who must say where a fact came from and when it was known.</p></div>
+        <div><h2>Limits</h2><p>It covers 303 news articles from September to December 2023, and you can't add your own yet. If extraction misses a name, Ordinal can't follow it. Results are for one model, Claude Haiku 5.5. An outlet and date filter could also be built without a graph, so the gain belongs to the whole method.</p></div>
+        <div><h2>Built with</h2><p><a href="https://github.com/hydra-db/hydradb">HydraDB</a> and <a href="https://github.com/hydra-db/selfgraph">SelfGraph</a>. Articles and questions come from <a href="https://arxiv.org/abs/2401.15391">MultiHop-RAG</a> by Tang and Yang, 2024, licensed ODC-BY.</p></div>
+      </div>
+    </div>
   </section>
 </main>
 
-<footer class="foot"><span>Ordinal, built for Prove It: the HydraDB Hackathon.</span></footer>
-
+<footer><div class="wrap"><span>Built by <a href="https://github.com/Paulos-ui">Paulos-ui</a> for Prove It, the HydraDB hackathon.</span><a href="https://x.com/__official__1">@__official__1 on X</a></div></footer>
 <script src="/assets/app.js" defer></script>
 </body>
 </html>

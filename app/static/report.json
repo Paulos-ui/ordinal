@@ -1,0 +1,43 @@
+{
+ "test": {
+  "vector_rag": {
+   "n": 1650,
+   "exact": 0.6357575757575757,
+   "official": 0.6418181818181818,
+   "cost_per_q": 0.00040325193939393924,
+   "p50_latency_s": 1.153,
+   "by_type": {
+    "inference_query": 0.7931726907630522,
+    "comparison_query": 0.4584070796460177,
+    "null_query": 0.9894736842105263,
+    "temporal_query": 0.3741721854304636
+   }
+  },
+  "vector_rag_diverse": {
+   "n": 1650,
+   "exact": 0.6957575757575758,
+   "official": 0.7006060606060606,
+   "cost_per_q": 0.00041044169696969804,
+   "p50_latency_s": 1.383,
+   "by_type": {
+    "inference_query": 0.8614457831325302,
+    "null_query": 0.9929824561403509,
+    "comparison_query": 0.5327433628318584,
+    "temporal_query": 0.4470198675496689
+   }
+  },
+  "ordinal": {
+   "n": 1650,
+   "exact": 0.7842424242424243,
+   "official": 0.7896969696969697,
+   "cost_per_q": 0.00044171987878787936,
+   "p50_latency_s": 1.602,
+   "by_type": {
+    "inference_query": 0.8955823293172691,
+    "null_query": 0.9894736842105263,
+    "comparison_query": 0.679646017699115,
+    "temporal_query": 0.6026490066225165
+   }
+  }
+ }
+}
