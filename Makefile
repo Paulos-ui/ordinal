@@ -3,7 +3,14 @@ PY := uv run python
 SPLIT ?= test
 CONC ?= 8
 
-.PHONY: eval setup data hydradb graph baseline ordinal report dev clean-results
+# The published subset run: `make eval-303` (cached extractions, so only the questions cost money).
+eval-303: export CORPUS_SUBSET = data/subset_303.txt
+eval-303: export RUN_TAG = _subset303
+eval-303: setup data hydradb
+	$(PY) bench/build_graph.py --cache-only --workers 1
+	$(MAKE) baseline ordinal report SPLIT=test
+
+.PHONY: eval eval-303 setup data hydradb graph baseline ordinal report dev clean-results
 
 eval: setup data hydradb graph baseline ordinal report  ## full pipeline on the test split
 
@@ -21,6 +28,7 @@ graph:            ## SelfGraph extraction of all 609 articles into HydraDB (resu
 
 baseline:
 	$(PY) bench/run_eval.py --system vector_rag --split $(SPLIT) --concurrency $(CONC)
+	$(PY) bench/run_eval.py --system vector_rag_diverse --split $(SPLIT) --concurrency $(CONC)
 
 ordinal:
 	$(PY) bench/run_eval.py --system ordinal --split $(SPLIT) --concurrency $(CONC)

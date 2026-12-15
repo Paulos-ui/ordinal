@@ -49,7 +49,7 @@
           <div id="anchors" class="anchors"></div>
         </div>
         <aside id="rival" class="rival" hidden>
-          <p class="eyebrow">Vector RAG, same model and passage budget</p>
+          <p class="eyebrow">Strong vector RAG: same model, same number of passages</p>
           <p id="rival-answer" class="answer small"></p>
           <p id="rival-meta" class="meta"></p>
           <ol id="rival-sources" class="rival-sources"></ol>
@@ -66,9 +66,10 @@
     <p class="lede">Both systems search the same 303 of MultiHop-RAG's 609 news articles, send the same number of passages to
       the same model, and use the same answer prompt. Scored questions are those whose gold evidence lies entirely in
       those articles, plus questions with no answer in the corpus. This is a labelled subset, not the full benchmark.
+      Strong RAG is plain hybrid RAG limited to one passage per article, which makes it much better.
       A separate dev slice (seed 7) was the only data used while building.</p>
     <div id="bench"></div>
-    <p class="fine">Rerun every number with <code>make eval</code>. Per-question outputs are in <code>results/</code> in the repository.</p>
+    <p class="fine">Rerun every number with <code>make eval-303</code>. Per-question outputs are in <code>results/</code> in the repository.</p>
   </section>
 
   <!-- ABOUT -->
@@ -87,16 +88,17 @@
     <h2>Answering</h2>
     <ol>
       <li><strong>Anchor.</strong> Find the outlets, dates and entities the question names, matched against the entity names stored in HydraDB. A text match on passages covers questions that describe something without naming it.</li>
-      <li><strong>Walk.</strong> Publisher → articles on that date, entity → articles that mention it, in HydraDB. Articles reached by several anchors rank first, so the evidence spans the 2–4 documents a multi-hop question needs.</li>
+      <li><strong>Walk.</strong> Split the question into claims, one per outlet. For each, follow publisher → articles on that date in HydraDB and search only inside those articles. Articles that mention the question's entities rank higher.</li>
       <li><strong>Order.</strong> Passages go to the model in publication order with their dates, so "before or after" is read off a timeline rather than guessed.</li>
       <li><strong>Check.</strong> If the question names an outlet and date that no article in the graph matches, Ordinal says so. A vector index always returns its nearest neighbours; a graph can show that something is absent.</li>
     </ol>
     <h2>Fair comparison</h2>
-    <p>The baseline is hybrid BM25 + dense retrieval (bge-small) fused with reciprocal-rank fusion. It gets the same chunks, which carry the same outlet, date and title header, the same six-passage budget, the same prompt and the same model: Claude Haiku 5.5.</p>
+    <p>The baseline is hybrid BM25 + dense retrieval (bge-small) fused with reciprocal-rank fusion, limited to one passage per article. It gets the same chunks, with the same outlet, date and title header, the same six-passage budget, the same prompt and the same model: Claude Haiku 5.5. Ordinal uses the baseline's own passage scores; what differs is where it looks.</p>
     <h2>Limits</h2>
     <ul>
       <li>The corpus is 303 of the 609 MultiHop-RAG articles (news from Sep–Dec 2023). Uploading your own documents is not in this version.</li>
       <li>Extraction quality bounds the graph; missed entities mean missed anchors.</li>
+      <li>An outlet and date filter could also be built on document metadata. The result credits the whole method, not graph storage alone.</li>
       <li>Results are for one model. Gains may differ with stronger or weaker models.</li>
     </ul>
     <h2>Sources and credits</h2>

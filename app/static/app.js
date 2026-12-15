@@ -35,8 +35,10 @@ async function loadExamples() {
   try {
     const xs = await (await fetch(API + "/api/examples")).json();
     const list = $("#example-list");
-    for (const x of xs) {
-      const b = el("button", { class: "chip", type: "button" }, el("small", { text: TYPE_LABEL[x.type] || x.type }), x.question);
+    const order = Object.keys(TYPE_LABEL); // temporal first
+    xs.sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
+    for (const x of xs.slice(0, 6)) {
+      const b = el("button", { class: "chip", type: "button", title: x.question }, el("small", { text: TYPE_LABEL[x.type] || x.type }), el("span", { class: "chip-q", text: x.question }));
       b.addEventListener("click", () => { $("#q").value = x.question; ask(); });
       list.append(b);
     }
@@ -60,7 +62,8 @@ function render(data) {
   const an = o.anchors || {};
   for (const p of an.publishers || []) anchors.append(el("span", { class: "anchor", text: "outlet · " + p }));
   for (const d of an.dates || []) anchors.append(el("span", { class: "anchor", text: "date · " + d }));
-  for (const e of (an.entities || []).filter(Boolean).slice(0, 5)) anchors.append(el("span", { class: "anchor", text: e }));
+  const names = new Set((an.entities || []).filter(Boolean).map((e) => e.split(":").pop().replace(/-/g, " ")));
+  for (const n of [...names].slice(0, 5)) anchors.append(el("span", { class: "anchor", text: "entity · " + n }));
 
   const tl = $("#timeline");
   tl.replaceChildren();
@@ -98,12 +101,16 @@ async function ask() {
   const status = $("#status");
   status.className = ""; status.textContent = "Walking the graph…";
   $("#go").disabled = true;
+  $("#result").hidden = true;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  status.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
   try {
     const r = await fetch(API + "/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question, compare: $("#compare").checked }) });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || `Request failed (${r.status})`);
     render(await r.json());
     status.textContent = "";
+    $("#result").scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
   } catch (e) {
     status.className = "error"; status.textContent = e.message;
   } finally { $("#go").disabled = false; }
@@ -120,22 +127,24 @@ async function loadBench() {
   try {
     const rep = await (await fetch(API + "/api/report")).json();
     const split = rep.test ? "test" : rep.dev ? "dev" : null;
-    if (!split) { box.textContent = "No benchmark results yet. Run make eval."; return; }
-    const s = rep[split], v = s.vector_rag, o = s.ordinal;
+    if (!split) { box.textContent = "No benchmark results yet. Run make eval-303."; return; }
+    const s = rep[split], p = s.vector_rag, v = s.vector_rag_diverse, o = s.ordinal;
     const pct = (x) => (x == null ? "—" : (100 * x).toFixed(1) + "%");
-    const row = (label, a, b, fmt = pct) => {
-      const d = a != null && b != null ? (b - a) * 100 : null;
-      return el("tr", {}, el("td", { text: label }), el("td", { class: "num", text: fmt(a) }), el("td", { class: "num", text: fmt(b) }),
+    const row = (label, key, fmt = pct, points = true) => {
+      const [a, b, c] = [p, v, o].map(key);
+      const d = points && b != null && c != null ? (c - b) * 100 : null;
+      return el("tr", {}, el("td", { text: label }), ...[a, b, c].map((x) => el("td", { class: "num", text: fmt(x) })),
         el("td", { class: "num " + (d > 0 ? "delta-pos" : ""), text: d == null ? "" : (d > 0 ? "+" : "") + d.toFixed(1) }));
     };
-    const t = el("table", {}, el("thead", {}, el("tr", {}, el("th", { text: `${split} split` }), el("th", { text: "Vector RAG" }), el("th", { text: "Ordinal" }), el("th", { text: "Δ pts" }))));
+    const heads = [split === "test" ? "Held-out test questions" : "Development questions", "Plain RAG", "Strong RAG", "Ordinal", "Ordinal vs strong RAG, pts"];
+    const t = el("table", {}, el("thead", {}, el("tr", {}, ...heads.map((h) => el("th", { text: h })))));
     const tb = el("tbody");
-    tb.append(row(`Exact match (n=${o?.n ?? v?.n})`, v?.exact, o?.exact), row("Official MultiHop-RAG metric", v?.official, o?.official));
-    for (const k of Object.keys(TYPE_LABEL)) tb.append(row(TYPE_LABEL[k], v?.by_type?.[k], o?.by_type?.[k]));
-    tb.append(row("$ per question", v?.cost_per_q, o?.cost_per_q, (x) => (x == null ? "—" : "$" + x.toFixed(5))));
-    tb.append(row("p50 latency", v?.p50_latency_s, o?.p50_latency_s, (x) => (x == null ? "—" : x.toFixed(2) + " s")));
+    tb.append(row(`Exact match (${o?.n ?? v?.n} questions)`, (x) => x?.exact), row("Official MultiHop-RAG metric", (x) => x?.official));
+    for (const k of Object.keys(TYPE_LABEL)) tb.append(row(TYPE_LABEL[k], (x) => x?.by_type?.[k]));
+    tb.append(row("Cost per question", (x) => x?.cost_per_q, (x) => (x == null ? "—" : "$" + x.toFixed(5)), false));
+    tb.append(row("Median time per question", (x) => x?.p50_latency_s, (x) => (x == null ? "—" : x.toFixed(2) + " s"), false));
     t.append(tb);
-    box.replaceChildren(t);
+    box.replaceChildren(el("div", { class: "table-wrap" }, t));
     benchLoaded = true;
   } catch { box.textContent = "Could not load results."; }
 }

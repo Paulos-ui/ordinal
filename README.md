@@ -48,18 +48,21 @@ Work in progress:
 1. **Build:** `bench/build_graph.py` handles each of the 609 articles in two steps.
    - SelfGraph's LLM extraction (`insert.text`) writes entities, relations and chunk provenance to HydraDB. Each item is stamped with `event_time` = the article's publication time.
    - Structured facts (`insert.facts`) add the Article → Publisher and Article → Entity layer.
-2. **Anchor:** `bench/ordinal.py` finds the outlets and dates a question names. Entity names are loaded from HydraDB once and matched against the question, with a BM25 passage match as fallback.
-3. **Walk:** HydraDB relation lookups go Publisher → articles on that date, and Entity → articles that mention it. Articles reached by more independent anchors rank first. At most two passages are taken per article, so the evidence spans the several documents a multi-hop question needs.
+2. **Anchor:** `bench/ordinal.py` finds the outlets, dates and entities a question names. Entity names are read from HydraDB once and matched in memory.
+3. **Walk:** the question is split into claims, one per outlet. Each claim follows Publisher → articles on that date in HydraDB and is searched only inside those articles. Articles reached by the question's entities rank higher. Passage scores are the baseline's own.
 4. **Order and check:** passages go to the model in publication order, together with the graph's facts. If the question names an outlet and date that no article matches, a graph note says so.
 
 ## Fairness of the comparison
 
-| | Vector RAG baseline | Ordinal |
+| | Strong RAG baseline (`vector_rag_diverse`) | Ordinal |
 |---|---|---|
-| Text | the same 220-word chunks, each prefixed with `[outlet \| date \| title]` | same |
-| Retrieval | BM25 + `BAAI/bge-small-en-v1.5`, reciprocal-rank fusion | HydraDB graph walk + BM25 (inside anchored articles, and as a fallback when no anchor matches) |
+| Text | 220-word chunks, each prefixed with `[outlet \| date \| title]` | same |
+| Passage scores | BM25 + `BAAI/bge-small-en-v1.5`, reciprocal-rank fusion | same scores |
+| Where it looks | whole corpus, one passage per article | each claim inside its outlet's dated articles, via HydraDB |
 | Passages to the model | 6 | 6 (plus a short graph-facts block, counted in cost) |
-| Model and prompt | Claude Haiku 5.5, effort `low`, the shared prompt in `bench/common.py` | same |
+| Model and prompt | Claude Haiku 5.5, effort `low`, shared prompt in `bench/common.py` | same |
+
+Plain hybrid RAG (`vector_rag`) is reported too. The one-passage-per-article rule made RAG much stronger on the dev slice, so Ordinal is judged against that version.
 
 Development used only a fixed 200-question dev slice (seed 7). Headline numbers will come from the other 2,356 questions. Scores are reported two ways:
 
@@ -103,7 +106,8 @@ See `.env.example`. These are key names only; never commit `.env`.
 
 ## Limitations
 
-- The corpus is fixed: MultiHop-RAG news from Sep–Dec 2023. The app does not yet ingest new documents.
+- The corpus is fixed: 303 of the 609 MultiHop-RAG articles, news from Sep–Dec 2023. The app does not yet ingest new documents.
+- An outlet and date filter could also be built on document metadata; the result credits the whole method, not graph storage alone.
 - Extraction quality bounds the graph. A missed entity means a missed anchor.
 - Results are for one model, Claude Haiku 5.5.
 - HydraDB is run as a single local node. The benchmark does not test HydraDB at scale.

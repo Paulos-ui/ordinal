@@ -1,0 +1,10 @@
+app/server.py
+bench/
+data/
+results/
+scripts/
+docs/
+pyproject.toml
+uv.lock
+.env*
+.venv
