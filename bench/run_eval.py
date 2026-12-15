@@ -100,4 +100,8 @@ if __name__ == "__main__":
     p.add_argument("--limit", type=int)
     p.add_argument("--concurrency", type=int, default=8)
     a = p.parse_args()
-    asyncio.run(main(a.system, a.split, a.limit, a.concurrency))
+    async def run_and_exit() -> None:
+        await main(a.system, a.split, a.limit, a.concurrency)
+        os._exit(0)  # every row is on disk; interpreter teardown hung once after a 1,650-question run
+
+    asyncio.run(run_and_exit())

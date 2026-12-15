@@ -184,7 +184,17 @@ async def report() -> dict:
                 "p50_latency_s": sorted(r["latency_s"] for r in rows)[len(rows) // 2],
                 "by_type": {t: sum(r["exact"] for r in v) / len(v) for t, v in by.items()},
             }
-    return out
+    # A split is shown only when all three systems have answered the same number of questions.
+    return {k: v for k, v in out.items() if len(v) == 3 and len({x["n"] for x in v.values()}) == 1}
+
+
+@app.get("/api/results/{name}")
+async def result_file(name: str) -> FileResponse:
+    """Raw per-question outputs, so anyone can check the numbers."""
+    files = {p.name: p for p in [*RESULTS.glob("*.jsonl"), *RESULTS.glob("REPORT_*.md")]}
+    if name not in files:
+        raise HTTPException(404, "No such results file.")
+    return FileResponse(files[name], media_type="text/plain")
 
 
 @app.get("/api/health")
